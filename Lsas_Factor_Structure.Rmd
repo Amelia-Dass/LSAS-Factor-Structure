@@ -1,0 +1,182 @@
+---
+title: "LSAS - Research Process"
+author: "AD"
+date: '2023-11-10'
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(magrittr)
+smarvus_dat <- here::here("data/smarvus_complete_290723.csv") %>%  
+  readr::read_csv()
+```
+
+```{r}
+# Filter attention amnesty + attention checks
+smarvus_dat_a <- smarvus_dat %>%
+    dplyr::filter(attention_amnesty == "Yes",
+           Q7.1_24 == "1",
+           Q8.1_21 == "5",
+           Q11.1_9 == "3",
+           Q9.1_22 == "1",
+           Q13.1_17 == "2",
+           Q15.1_9 == "4")
+
+# 4210 excluded from attention amnesty + failed attention checks
+nrow(smarvus_dat) - nrow(smarvus_dat_a)
+
+# Filter N/A response within LSAS
+smarvus_dat_all <- smarvus_dat_a %>% tidyr::drop_na(Q12.1_1:Q12.1_24)
+
+#22 removed for N/A response within LSAS
+nrow(smarvus_dat_a) - nrow(smarvus_dat_all)
+```
+
+```{r}
+# Liebowitz
+cor_dat <-  dplyr::select(smarvus_dat_all, c(Q12.1_1:Q12.1_24))
+cor_omg <- psych::omega(cor_dat,
+                        nfactors = 2,
+                        fm = "minres",
+                        poly = F
+                        )
+cor_omg 
+```
+
+```{r}
+# Sefran
+cor_dat <-  dplyr::select(smarvus_dat_all, c(Q12.1_1:Q12.1_24))
+cor_omg <- psych::omega(cor_dat,
+                        nfactors = 3,
+                        fm = "minres",
+                        poly = TRUE
+                        )
+cor_omg 
+
+raq_fa <- psych::fa(cor_dat, nfactors = 3, scores = "tenBerge", cor = "poly")
+raq_fa
+```
+
+```{r}
+# Oakman
+cor_dat <-  dplyr::select(smarvus_dat_all, c(Q12.1_1:Q12.1_24))
+cor_omg <- psych::omega(cor_dat,
+                        nfactors = 2,
+                        fm = "minres",
+                        poly = TRUE
+                        )
+cor_omg 
+```
+
+```{r}
+# Baker
+cor_dat <-  dplyr::select(smarvus_dat_all, c(Q12.1_1:Q12.1_24))
+cor_omg <- psych::omega(cor_dat,
+                        nfactors = 4,
+                        fm = "minres",
+                        poly = TRUE
+                        )
+cor_omg 
+```
+
+```{r}
+raq_poly <- psych::polychoric(cor_dat)
+raq_cor <- raq_poly$rho
+knitr::kable(raq_cor, digits = 2)
+psych::cor.plot(raq_cor, upper = FALSE)
+
+```
+
+```{r}
+psych::fa.parallel(raq_cor, n.obs = 8338, fa = "fa", cor = "poly")
+psych::fa.parallel(raq_cor, n.obs = 8338, fa = "pc", cor = "poly")
+
+```
+
+```{r}
+# Performance anxiety alpha
+cor_dat %>% 
+  dplyr::select(Q12.1_1:Q12.1_4, Q12.1_6, Q12.1_8:Q12.1_9,Q12.1_13:Q12.1_14,Q12.1_16:Q12.1_17,Q12.1_20) %>% 
+  psych::alpha()
+
+cor_dat
+```
+
+```{r}
+# Social interaction anxiety
+cor_dat %>% 
+  dplyr::select(Q12.1_5, Q12.1_7, Q12.1_10:Q12.1_12, Q12.1_15, Q12.1_18:Q12.1_19, Q12.1_21:Q12.1_24) %>% 
+  psych::alpha()
+
+cor_dat
+```
+
+```{r}
+# Dataset with no SpLD-based exclusions 
+efa_dat_all <- dplyr::select(smarvus_dat_all, c(Q12.1_1:Q12.1_24))
+efa_out_all_1 <- psych::fa.parallel(efa_dat_all, fa = "fa", fm = "ml", cor = "poly", SMC = T, n.iter = 100)
+efa_out_all_2 <- psych::vss(efa_dat_all, fm = "ml", cor = "poly")
+efa_out_all_1
+efa_out_all_2
+```
+
+```{r}
+# 2 Factors
+efa_out <- psych::fa(cor_dat, nfactors = 2, scores = "tenBerge", cor = "poly")
+efa_out
+```
+
+```{r}
+# 9 Factors
+efa_out <- psych::fa(cor_dat_drp, nfactors = 9, scores = "tenBerge", cor = "poly")
+efa_out
+
+cor_dat_drp <- cor_dat %>%
+  dplyr::select(-Q12.1_2, -Q12.1_5, -Q12.1_14, -Q12.1_21)
+
+cor_dat_drp
+```
+
+```{r}
+# Dataset excluding all individuals WITH SpLD
+smarvus_dat_nospld <- smarvus_dat_b %>% dplyr::filter(spld == "I do not have an SpLD") %>% tidyr::drop_na(spld)
+# 7250 participants
+nrow(smarvus_dat_nospld)
+
+efa_dat_nospld <- dplyr::select(smarvus_dat_nospld, c(Q12.1_1:Q12.1_24))
+efa_out_nospld_1 <- psych::fa.parallel(efa_dat_nospld, fa = "fa", fm = "ml", cor = "poly", SMC = T, n.iter = 100)
+efa_out_nospld_2 <- psych::vss(efa_dat_nospld, fm = "ml", cor = "poly")
+efa_out_nospld_1
+efa_out_nospld_2
+```
+
+```{r}
+# Dataset excluding all individuals WITHOUT SpLD
+smarvus_dat_spld <- smarvus_dat_b %>% dplyr::filter(spld != "I do not have an SpLD") %>% tidyr::drop_na(spld)
+# 671 participants
+nrow(smarvus_dat_spld)
+
+efa_dat_spld <- dplyr::select(smarvus_dat_spld, c(Q12.1_1:Q12.1_24))
+efa_out_spld_1 <- psych::fa.parallel(efa_dat_spld, fa = "fa", fm = "ml", cor = "poly", SMC = T, n.iter = 100)
+efa_out_spld_2 <- psych::vss(efa_dat_spld, fm = "ml", cor = "poly")
+efa_out_spld_1
+efa_out_spld_2
+```
+
+```{r}
+# Dataset excluding all individuals WITHOUT ADHD/ADD
+smarvus_dat_adhd <- smarvus_dat_b %>% dplyr::filter(spld == "ADHD/ADD")
+# 270 participants
+nrow(smarvus_dat_adhd)
+
+efa_dat_adhd <- dplyr::select(smarvus_dat_adhd, c(Q12.1_1:Q12.1_24))
+efa_out_adhd_1 <- psych::fa.parallel(efa_dat_adhd, fa = "fa", fm = "ml", cor = "poly", SMC = T, n.iter = 100)
+efa_out_adhd_2 <- psych::vss(efa_dat_adhd, fm = "ml", cor = "poly")
+efa_out_adhd_1
+efa_out_adhd_2
+```
+
