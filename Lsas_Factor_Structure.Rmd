@@ -16,25 +16,97 @@ smarvus_dat <- here::here("data/smarvus_complete_290723.csv") %>%
 ```
 
 ```{r}
-# Filter attention amnesty + attention checks
+# Filter attention amnesty
 smarvus_dat_a <- smarvus_dat %>%
-    dplyr::filter(attention_amnesty == "Yes",
-           Q7.1_24 == "1",
+    dplyr::filter(attention_amnesty == "Yes")
+
+nrow(smarvus_dat) - nrow(smarvus_dat_a)
+
+# Filter attention checks
+smarvus_dat_b <- smarvus_dat_a %>%
+    dplyr::filter(Q7.1_24 == "1",
            Q8.1_21 == "5",
            Q11.1_9 == "3",
            Q9.1_22 == "1",
            Q13.1_17 == "2",
            Q15.1_9 == "4")
 
-# 4210 excluded from attention amnesty + failed attention checks
-nrow(smarvus_dat) - nrow(smarvus_dat_a)
+nrow(smarvus_dat_a) - nrow(smarvus_dat_b)
+
 
 # Filter N/A response within LSAS
-smarvus_dat_all <- smarvus_dat_a %>% tidyr::drop_na(Q12.1_1:Q12.1_24)
+smarvus_dat_all <- smarvus_dat_b %>% tidyr::drop_na(Q12.1_1:Q12.1_24)
 
 #22 removed for N/A response within LSAS
-nrow(smarvus_dat_a) - nrow(smarvus_dat_all)
+nrow(smarvus_dat_b) - nrow(smarvus_dat_all)
+
+nrow(smarvus_dat_all)
 ```
+
+```{r}
+# Demographic summaries 
+smarvus_dat_all
+
+# Language Demographics
+lang_n <- smarvus_dat_all %>% dplyr::distinct(language) %>% 
+  dplyr::summarize(count = dplyr::n()) 
+
+
+lang_perc <- smarvus_dat_all %>%
+  dplyr::group_by(language) %>%
+  dplyr::summarise(n = dplyr::n()) %>%
+  dplyr::mutate(percentage = round((n / sum(n)) * 100, 2)) %>%
+  dplyr::arrange(desc(n))
+
+lang_perc
+
+# Country Demographics
+country_n <- smarvus_dat_all %>% dplyr::distinct(country) %>% 
+  dplyr::summarize(count = dplyr::n()) 
+
+country_n
+
+country_perc <- smarvus_dat_all %>% 
+  dplyr::group_by(country) %>% 
+  dplyr::summarise(n = dplyr::n()) %>%
+  dplyr::mutate(percentage = round((n / sum(n)) * 100, 2)) %>%
+  dplyr::arrange(desc(n)) 
+country_perc
+
+
+# University Demographics
+uni_n <- smarvus_dat_all %>% dplyr::distinct(university) %>% 
+  dplyr::summarize(count = dplyr::n()) 
+
+uni_n
+
+uni_perc <- smarvus_dat_all %>% 
+  dplyr::group_by(university) %>% 
+  dplyr::summarise(n = dplyr::n()) %>%
+  dplyr::mutate(percentage = round((n / sum(n)) * 100, 2)) %>%
+  dplyr::arrange(desc(n)) 
+
+uni_perc
+
+# Gender demographics
+gender_n <- smarvus_dat_all %>%
+  dplyr::group_by(gender) %>%
+  dplyr::summarise(n = dplyr::n()) %>%
+  dplyr::mutate(percentage = round((n / sum(n)) * 100, 2)) %>%
+  dplyr::arrange(desc(n)) 
+
+gender_n
+
+# Gender demographics
+age_n <- smarvus_dat_all %>%
+  dplyr::group_by(age) %>%
+  dplyr::summarise(n = dplyr::n()) %>%
+  dplyr::mutate(percentage = round((n / sum(n)) * 100, 2)) %>%
+  dplyr::arrange(desc(n)) 
+
+age_n
+```
+
 
 ```{r}
 # Liebowitz
@@ -84,10 +156,133 @@ cor_omg
 ```
 
 ```{r}
+# Safren CFA
+
+# CFA
+library(lavaan)
+safren_cfa <- '
+SocialInteraction =~ Q12.1_5 + Q12.1_7 + Q12.1_10 + Q12.1_11 + Q12.1_12 + Q12.1_18 + Q12.1_19 + Q12.1_21
+PublicSpeaking =~ Q12.1_2 + Q12.1_6 + Q12.1_15 + Q12.1_16 + Q12.1_20
+Observation =~ Q12.1_1 + Q12.1_9 + Q12.1_13 + Q12.1_17
+EatNDrink =~ Q12.1_3 + Q12.1_4
+'
+safren_cfa <- cfa(safren_cfa, data = smarvus_dat_all)
+summary(safren_cfa, standardized = TRUE, fit.measures = TRUE)
+
+safren_alpha <- semTools::compRelSEM(safren_cfa, tau.eq=T, obs.var=T)
+safren_omega <- semTools::compRelSEM(safren_cfa, tau.eq=F, obs.var=T)
+safren_alpha
+safren_omega
+```
+
+```{r}
+# Oakman CFA
+
+# CFA
+oakman_cfa <- '
+SocialInteraction =~ Q12.1_5 + Q12.1_7 + Q12.1_10 + Q12.1_11 + Q12.1_12 + Q12.1_14 + Q12.1_18 + Q12.1_19 + Q12.1_21 + Q12.1_22 + Q12.1_23 + Q12.1_24
+PublicSpeaking =~ Q12.1_2 + Q12.1_6 + Q12.1_15 + Q12.1_16 + Q12.1_20
+Observation =~ Q12.1_1 + Q12.1_8 + Q12.1_9 + Q12.1_13 + Q12.1_17
+EatNDrink =~ Q12.1_3 + Q12.1_4
+'
+oakman_cfa <- cfa(oakman_cfa, data = smarvus_dat_all)
+summary(oakman_cfa, standardized = TRUE, fit.measures = TRUE)
+oakman_alpha <- semTools::compRelSEM(oakman_cfa, tau.eq=T, obs.var=T)
+oakman_omega <- semTools::compRelSEM(oakman_cfa, tau.eq=F, obs.var=T)
+oakman_alpha
+oakman_omega
+```
+
+```{r}
+# Baker CFA
+
+# CFA
+baker_cfa <- '
+SocialInteraction =~ Q12.1_12 + Q12.1_11 + Q12.1_10 + Q12.1_7 + Q12.1_5 + Q12.1_19 + Q12.1_18 + Q12.1_21 + Q12.1_14
+NonVerbPerformance =~ Q12.1_17 + Q12.1_9 + Q12.1_8
+Ingestion =~ Q12.1_3 + Q12.1_4
+PublicPerformance =~ Q12.1_20 + Q12.1_6 + Q12.1_16 + Q12.1_15
+Assertiveness =~ Q12.1_13 + Q12.1_22 + Q12.1_24 + Q12.1_1
+'
+baker_cfa <- cfa(baker_cfa, data = smarvus_dat_all)
+summary(baker_cfa, standardized = TRUE, fit.measures = TRUE)
+baker_alpha <- semTools::compRelSEM(baker_cfa, tau.eq=T, obs.var=T)
+baker_omega <- semTools::compRelSEM(baker_cfa, tau.eq=F, obs.var=T)
+baker_alpha
+baker_omega
+```
+
+```{r}
+# Liebowitz CFA
+
+# CFA
+liebowitz_cfa <- '
+Performance =~ Q12.1_1 + Q12.1_2 + Q12.1_3 + Q12.1_4 + Q12.1_6 + Q12.1_8 + Q12.1_9 + Q12.1_13 + Q12.1_14 + Q12.1_16 + Q12.1_17 + Q12.1_20
+SocialInteraction =~ Q12.1_5 + Q12.1_7 + Q12.1_10 + Q12.1_11 + Q12.1_12 + Q12.1_15 + Q12.1_18 + Q12.1_19 + Q12.1_21 + Q12.1_22 + Q12.1_23 + Q12.1_24
+'
+liebowitz_cfa <- cfa(liebowitz_cfa, data = smarvus_dat_all)
+summary(liebowitz_cfa, standardized = TRUE, fit.measures = TRUE)
+liebowitz_alpha <- semTools::compRelSEM(liebowitz_cfa, tau.eq=T, obs.var=T)
+liebowitz_omega <- semTools::compRelSEM(liebowitz_cfa, tau.eq=F, obs.var=T)
+
+liebowitz_alpha
+liebowitz_omega
+```
+
+```{r}
+# CFA Single factor
+
+single_cfa <- '
+f1 =~ Q12.1_1 + Q12.1_2 + Q12.1_3 + Q12.1_4 + Q12.1_5 + Q12.1_6 + Q12.1_7 + Q12.1_8 + Q12.1_9 + Q12.1_10 + Q12.1_11 + Q12.1_12 + Q12.1_13 + Q12.1_14 + Q12.1_15 + Q12.1_16 + Q12.1_17 + Q12.1_18 + Q12.1_19 + Q12.1_20 + Q12.1_21 + Q12.1_22 + Q12.1_23 + Q12.1_24
+'
+single_cfa <- cfa(single_cfa, data = smarvus_dat_all)
+summary(single_cfa, standardized = TRUE, fit.measures = TRUE)
+
+```
+
+```{r}
+lavaan::anova(liebowitz_cfa, oakman_cfa, baker_cfa, safren_cfa, single_cfa)
+# In write up for publication moot idea of doing random subset of data < 500 participants as chi-sq highly sensitive to sample size.
+```
+
+```{r}
+library(ggplot2)
+library(dplyr)
+smarvus_dat_comp <- smarvus_dat_all %>%
+  dplyr::mutate(composite = rowMeans(dplyr::select(., Q12.1_1:Q12.1_24)))
+
+ ggplot2::ggplot(smarvus_dat_comp, aes(sample = composite)) +
+  qqplotr::stat_qq_band() +
+  qqplotr::stat_qq_line() +
+  qqplotr::stat_qq_point()
+```
+
+```{r}
 raq_poly <- psych::polychoric(cor_dat)
 raq_cor <- raq_poly$rho
-knitr::kable(raq_cor, digits = 2)
-psych::cor.plot(raq_cor, upper = FALSE)
+```
+
+```{r}
+
+just_lsas <- smarvus_dat_all |>  dplyr::select(c(Q12.1_1:Q12.1_24))
+
+
+efa_output <- psych::vss(just_lsas, fa = "fa", fm = "ml", cor = "poly", SMC = T)
+efa_output
+
+correlation::correlation(just_lsas)
+```
+
+```{r}
+#correlation::correlation(just_lsas)
+
+means <- colMeans(just_lsas)
+#print(round(means, 2))
+
+# Calculating SD for each column
+sds <- apply(just_lsas, 2, sd)
+print(round(sds, 2))
+
 
 ```
 
@@ -111,12 +306,10 @@ cor_dat
 cor_dat %>% 
   dplyr::select(Q12.1_5, Q12.1_7, Q12.1_10:Q12.1_12, Q12.1_15, Q12.1_18:Q12.1_19, Q12.1_21:Q12.1_24) %>% 
   psych::alpha()
-
-cor_dat
 ```
 
 ```{r}
-# Dataset with no SpLD-based exclusions 
+# Parallel analysis
 efa_dat_all <- dplyr::select(smarvus_dat_all, c(Q12.1_1:Q12.1_24))
 efa_out_all_1 <- psych::fa.parallel(efa_dat_all, fa = "fa", fm = "ml", cor = "poly", SMC = T, n.iter = 100)
 efa_out_all_2 <- psych::vss(efa_dat_all, fm = "ml", cor = "poly")
@@ -125,58 +318,7 @@ efa_out_all_2
 ```
 
 ```{r}
-# 2 Factors
-efa_out <- psych::fa(cor_dat, nfactors = 2, scores = "tenBerge", cor = "poly")
+# EFA
+efa_out <- psych::fa(cor_dat, nfactors = 8, scores = "tenBerge", cor = "poly")
 efa_out
 ```
-
-```{r}
-# 9 Factors
-efa_out <- psych::fa(cor_dat_drp, nfactors = 9, scores = "tenBerge", cor = "poly")
-efa_out
-
-cor_dat_drp <- cor_dat %>%
-  dplyr::select(-Q12.1_2, -Q12.1_5, -Q12.1_14, -Q12.1_21)
-
-cor_dat_drp
-```
-
-```{r}
-# Dataset excluding all individuals WITH SpLD
-smarvus_dat_nospld <- smarvus_dat_b %>% dplyr::filter(spld == "I do not have an SpLD") %>% tidyr::drop_na(spld)
-# 7250 participants
-nrow(smarvus_dat_nospld)
-
-efa_dat_nospld <- dplyr::select(smarvus_dat_nospld, c(Q12.1_1:Q12.1_24))
-efa_out_nospld_1 <- psych::fa.parallel(efa_dat_nospld, fa = "fa", fm = "ml", cor = "poly", SMC = T, n.iter = 100)
-efa_out_nospld_2 <- psych::vss(efa_dat_nospld, fm = "ml", cor = "poly")
-efa_out_nospld_1
-efa_out_nospld_2
-```
-
-```{r}
-# Dataset excluding all individuals WITHOUT SpLD
-smarvus_dat_spld <- smarvus_dat_b %>% dplyr::filter(spld != "I do not have an SpLD") %>% tidyr::drop_na(spld)
-# 671 participants
-nrow(smarvus_dat_spld)
-
-efa_dat_spld <- dplyr::select(smarvus_dat_spld, c(Q12.1_1:Q12.1_24))
-efa_out_spld_1 <- psych::fa.parallel(efa_dat_spld, fa = "fa", fm = "ml", cor = "poly", SMC = T, n.iter = 100)
-efa_out_spld_2 <- psych::vss(efa_dat_spld, fm = "ml", cor = "poly")
-efa_out_spld_1
-efa_out_spld_2
-```
-
-```{r}
-# Dataset excluding all individuals WITHOUT ADHD/ADD
-smarvus_dat_adhd <- smarvus_dat_b %>% dplyr::filter(spld == "ADHD/ADD")
-# 270 participants
-nrow(smarvus_dat_adhd)
-
-efa_dat_adhd <- dplyr::select(smarvus_dat_adhd, c(Q12.1_1:Q12.1_24))
-efa_out_adhd_1 <- psych::fa.parallel(efa_dat_adhd, fa = "fa", fm = "ml", cor = "poly", SMC = T, n.iter = 100)
-efa_out_adhd_2 <- psych::vss(efa_dat_adhd, fm = "ml", cor = "poly")
-efa_out_adhd_1
-efa_out_adhd_2
-```
-
