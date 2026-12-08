@@ -1,0 +1,457 @@
+---
+title: "measurement_invariance"
+author: "JT"
+date: "2026-07-22"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+set.seed(220726)
+library(magrittr)
+```
+
+## DATA PREP
+
+```{r}
+# read in and clean data as per main model code
+
+# read in
+smarvus_dat <- here::here("data/smarvus_complete_290723.csv") %>%  
+  readr::read_csv()
+
+# filter attention amnesty
+smarvus_dat_a <- smarvus_dat %>%
+    dplyr::filter(attention_amnesty == "Yes")
+
+# filter attention checks
+smarvus_dat_b <- smarvus_dat_a %>%
+    dplyr::filter(Q7.1_24 == "1",
+           Q8.1_21 == "5",
+           Q11.1_9 == "3",
+           Q9.1_22 == "1",
+           Q13.1_17 == "2",
+           Q15.1_9 == "4")
+
+# filter NA response within LSAS
+smarvus_data <- smarvus_dat_b %>% tidyr::drop_na(Q12.1_1:Q12.1_24)
+```
+
+```{r}
+# prep sample for MI
+
+# change language to a factor
+smarvus_data <- smarvus_data |>
+  dplyr::mutate(language = as.factor(language))
+
+# check sample size per language
+smarvus_data %>%
+  dplyr::count(language, sort = TRUE)
+
+# reduce large ns for a more balanced sample
+smarvus_balanced <- smarvus_data %>%
+  dplyr::group_by(language) %>%
+  dplyr::group_modify(~ {
+    if(nrow(.x) > 500) dplyr::slice_sample(.x, n = 500)
+    else .x
+  }) %>%
+  dplyr::ungroup()
+
+# specify large n (>100) languages
+languages_primary <- c(
+  "Arabic",
+  "Bahasa Indonesia",
+  "Chinese",
+  "Dutch",
+  "English",
+  "French",
+  "German",
+  "Hebrew",
+  "Hungarian",
+  "Italian",
+  "Romanian",
+  "Spanish"
+)
+
+smarvus_primary <- smarvus_balanced %>%
+  dplyr::filter(language %in% languages_primary) %>%
+  droplevels()
+```
+
+## ORIGINAL LSAS
+
+```{r}
+# measurement model
+lsas_og_model <- '
+
+perf =~ Q12.1_1 + Q12.1_2 + Q12.1_3 + Q12.1_4 + Q12.1_6 + Q12.1_8 + Q12.1_9 + Q12.1_13 + Q12.1_14 + Q12.1_16 + Q12.1_17 + Q12.1_20 + Q12.1_21
+
+soc =~ Q12.1_5 + Q12.1_7 + Q12.1_10 + Q12.1_11 + Q12.1_12 + Q12.1_15 + Q12.1_18 + Q12.1_19 + Q12.1_22 + Q12.1_23 + Q12.1_24
+
+'
+```
+
+```{r}
+item_vars_og <- c(
+  "Q12.1_1",  "Q12.1_2",  "Q12.1_3",  "Q12.1_4",
+  "Q12.1_5",  "Q12.1_6",  "Q12.1_7",  "Q12.1_8",
+  "Q12.1_9",  "Q12.1_10", "Q12.1_11", "Q12.1_12",
+  "Q12.1_13", "Q12.1_14", "Q12.1_15", "Q12.1_16",
+  "Q12.1_17", "Q12.1_18", "Q12.1_19", "Q12.1_20",
+  "Q12.1_21", "Q12.1_22", "Q12.1_23", "Q12.1_24"
+)
+```
+
+```{r}
+# fit individual CFAs
+
+fits_by_lang_og <- smarvus_primary %>%
+  dplyr::group_split(language) %>%
+  purrr::map(~ lavaan::cfa(
+    model = lsas_og_model,
+    data = .x,
+    ordered = item_vars_og,
+    estimator = "WLSMV",
+    parameterization = "delta",
+    std.lv = TRUE
+  ))
+
+fit_summary_og <- purrr::map_df(fits_by_lang_og, ~ lavaan::fitMeasures(.x)[c("cfi", "tli", "rmsea", "srmr")])
+fit_summary_og$language <- levels(smarvus_primary$language)
+
+fit_summary_og
+```
+
+```{r}
+# fit configural model
+#config_fit_og <- lavaan::cfa(
+  #model = lsas_og_model,
+  #data = smarvus_primary,
+  #group = "language",
+  #ordered = item_vars_og,
+  #estimator = "WLSMV",
+  #parameterization = "delta",
+  #std.lv = TRUE,
+#)
+
+#summary(config_fit_og)
+```
+
+Error: lavaan->lav_samplestats_step1():
+some categories of variable `Q12.1_4' are empty in group 8; frequencies are [157, 39, 8, 0]
+
+```{r}
+# check which countries have categories with 0 responses
+#table(smarvus_primary$Q12.1_4,
+      #smarvus_primary$language)
+```
+
+```{r}
+# filter out Italian language
+smarvus_mi <- smarvus_primary |>
+  dplyr::filter(language != "Italian") |>
+  droplevels()
+```
+
+```{r}
+# refit configural model with new 9-language dataset
+config_fit_og <- lavaan::cfa(
+  model = lsas_og_model,
+  data = smarvus_mi,
+  group = "language",
+  ordered = item_vars_og,
+  estimator = "WLSMV",
+  parameterization = "delta",
+  std.lv = TRUE
+)
+
+lavaan::summary(config_fit_og)
+```
+
+```{r}
+# fit metric model
+metric_fit_og <- lavaan::cfa(
+  model = lsas_og_model,
+  data = smarvus_mi,
+  group = "language",
+  ordered = item_vars_og,
+  estimator = "WLSMV",
+  parameterization = "delta",
+  std.lv = TRUE,
+  group.equal = "loadings"
+)
+
+lavaan::summary(metric_fit_og)
+
+```
+
+```{r}
+#fit scalar model
+scalar_fit_og <- lavaan::cfa(
+  model = lsas_og_model,
+  data = smarvus_mi,
+  group = "language",
+  ordered = item_vars_og,
+  estimator = "WLSMV",
+  parameterization = "delta",
+  std.lv = TRUE,
+  group.equal = c("loadings", "thresholds")
+)
+
+lavaan::summary(scalar_fit_og)
+```
+
+```{r}
+# compare fit indices
+#lavaan::fitMeasures(config_fit_og,
+            #c("cfi.scaled","tli.scaled","rmsea.scaled","srmr"))
+
+#lavaan::fitMeasures(metric_fit_og,
+            #c("cfi.scaled","tli.scaled","rmsea.scaled","srmr"))
+
+#lavaan::fitMeasures(scalar_fit_og,
+            #c("cfi.scaled","tli.scaled","rmsea.scaled","srmr"))
+```
+
+```{r}
+# alpha
+alpha_by_language_og <-
+  smarvus_mi |>
+  dplyr::group_by(language) |>
+  dplyr::summarise(
+    alpha = psych::alpha(
+      dplyr::select(
+        dplyr::cur_data(),
+        dplyr::all_of(item_vars_og)
+      )
+    )$total$raw_alpha
+  )
+
+alpha_by_language_og
+```
+
+```{r}
+#omega
+omega_by_language_og <-
+  smarvus_mi |>
+  dplyr::group_by(language) |>
+  dplyr::group_map(
+    ~{
+      omega_out_og <-
+        psych::omega(
+          .x[, item_vars_og],
+          plot = FALSE
+        )
+
+      tibble::tibble(
+        language = .y$language,
+        omega_total_og = omega_out_og$omega.tot
+      )
+    }
+  ) |>
+  dplyr::bind_rows()
+
+omega_by_language_og
+```
+
+## EFA LSAS
+
+```{r}
+# measurement model
+lsas_efa_model <- '
+
+stranger =~
+  Q12.1_11 +
+  Q12.1_12 +
+  Q12.1_19
+
+public_speaking =~
+  Q12.1_6 +
+  Q12.1_15 +
+  Q12.1_16 +
+  Q12.1_20
+
+observation =~
+  Q12.1_8 +
+  Q12.1_9
+
+social_event =~
+  Q12.1_4 +
+  Q12.1_7 +
+  Q12.1_23
+
+public_activities =~
+  Q12.1_1 +
+  Q12.1_3 +
+  Q12.1_13
+
+confrontation =~
+  Q12.1_18 +
+  Q12.1_24
+
+'
+```
+
+```{r}
+item_vars_efa <- c(
+  "Q12.1_1",  "Q12.1_3",  "Q12.1_4",
+  "Q12.1_6",  "Q12.1_7",  "Q12.1_8",  "Q12.1_9",
+  "Q12.1_11", "Q12.1_12", "Q12.1_13", "Q12.1_15",
+  "Q12.1_16", "Q12.1_18", "Q12.1_19", "Q12.1_20",
+  "Q12.1_23", "Q12.1_24"
+)
+```
+
+```{r}
+# fit individual CFAs
+
+fits_by_lang_efa <- smarvus_mi %>%
+  dplyr::group_split(language) %>%
+  purrr::map(~ lavaan::cfa(
+    model = lsas_efa_model,
+    data = .x,
+    ordered = item_vars_efa,
+    parameterization = "delta",
+    std.lv = TRUE,
+    estimator = "WLSMV"
+  ))
+
+fit_summary_efa <- purrr::map_df(fits_by_lang_efa, ~ lavaan::fitMeasures(.x)[c("cfi", "tli", "rmsea", "srmr")])
+fit_summary_efa$language <- levels(smarvus_mi$language)
+
+fit_summary_efa
+```
+
+```{r}
+# fit configural model
+config_fit_efa <- lavaan::cfa(
+  model = lsas_efa_model,
+  data = smarvus_mi,
+  group = "language",
+  ordered = item_vars_efa,
+  parameterization = "delta",
+  std.lv = TRUE,
+  estimator = "WLSMV"
+)
+
+lavaan::summary(config_fit_efa)
+```
+
+```{r}
+# fit metric model
+metric_fit_efa <- lavaan::cfa(
+  model = lsas_efa_model,
+  data = smarvus_mi,
+  group = "language",
+  ordered = item_vars_efa,
+  estimator = "WLSMV",
+  parameterization = "delta",
+  std.lv = TRUE,
+  group.equal = "loadings"
+)
+
+lavaan::summary(metric_fit_efa)
+
+```
+
+```{r}
+#fit scalar model
+scalar_fit_efa <- lavaan::cfa(
+  model = lsas_efa_model,
+  data = smarvus_mi,
+  group = "language",
+  ordered = item_vars_efa,
+  estimator = "WLSMV",
+  parameterization = "delta",
+  std.lv = TRUE,
+  group.equal = c("loadings", "thresholds")
+)
+
+lavaan::summary(scalar_fit_efa)
+```
+
+```{r}
+# compare fit indices
+#lavaan::fitMeasures(config_fit_efa,
+            #c("cfi.scaled","tli.scaled","rmsea.scaled","srmr"))
+
+#lavaan::fitMeasures(metric_fit_efa,
+            #c("cfi.scaled","tli.scaled","rmsea.scaled","srmr"))
+
+#lavaan::fitMeasures(scalar_fit_efa,
+            #c("cfi.scaled","tli.scaled","rmsea.scaled","srmr"))
+```
+
+```{r}
+# alpha
+alpha_by_language_efa <-
+  smarvus_mi |>
+  dplyr::group_by(language) |>
+  dplyr::summarise(
+    alpha = psych::alpha(
+      dplyr::select(
+        dplyr::cur_data(),
+        dplyr::all_of(item_vars_efa)
+      )
+    )$total$raw_alpha
+  )
+
+alpha_by_language_efa
+```
+
+```{r}
+#omega
+omega_by_language_efa <-
+  smarvus_mi |>
+  dplyr::group_by(language) |>
+  dplyr::group_map(
+    ~{
+      omega_out_efa <-
+        psych::omega(
+          .x[, item_vars_efa],
+          plot = FALSE
+        )
+
+      tibble::tibble(
+        language = .y$language,
+        omega_total_efa = omega_out_efa$omega.tot
+      )
+    }
+  ) |>
+  dplyr::bind_rows()
+
+omega_by_language_efa
+```
+
+```{r}
+fit_indices <- c(
+    "chisq.scaled",
+    "df.scaled",
+    "cfi.scaled",
+    "tli.scaled",
+    "rmsea.scaled",
+    "rmsea.ci.lower.scaled",
+    "rmsea.ci.upper.scaled",
+    "srmr"
+)
+
+mi_original <- dplyr::bind_rows(
+  config = as.data.frame(t(lavaan::fitMeasures(config_fit_og)[fit_indices])),
+  metric = as.data.frame(t(lavaan::fitMeasures(metric_fit_og)[fit_indices])),
+  scalar = as.data.frame(t(lavaan::fitMeasures(scalar_fit_og)[fit_indices])),
+  .id = "model"
+)
+
+mi_efa <- dplyr::bind_rows(
+  config = as.data.frame(t(lavaan::fitMeasures(config_fit_efa)[fit_indices])),
+  metric = as.data.frame(t(lavaan::fitMeasures(metric_fit_efa)[fit_indices])),
+  scalar = as.data.frame(t(lavaan::fitMeasures(scalar_fit_efa)[fit_indices])),
+  .id = "model"
+)
+
+#readr::write_csv(mi_original, "mi_original.csv")
+#readr::write_csv(mi_efa, "mi_efa.csv")
+#readr::write_csv(fit_summary_og, "original_language_cfas.csv")
+#readr::write_csv(fit_summary_efa, "efa_language_cfas.csv")
+```
+
